@@ -1,0 +1,10 @@
+streamlit>=1.40
+openai>=1.50
+crewai>=1.15,<2
+pypdf
+python-docx
+pandas
+python-dotenv
+chromadb>=1.0
+tavily-python
+pysqlite3-binary; sys_platform == "linux"
