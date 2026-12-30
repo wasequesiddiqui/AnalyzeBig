@@ -1,3 +1,7 @@
 [theme]
 primaryColor = "#7A1F2B"
+backgroundColor = "#FDF6ED"
 font = "serif"
+
+[theme.sidebar]
+backgroundColor = "#DCCFC0"
