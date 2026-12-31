@@ -3,7 +3,7 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 from calc import interest
-from core import (ChromaUnavailable, all_docs, clear_cache, delete, find,
+from core import (StorageUnavailable, all_docs, clear_cache, delete, find,
                   read_file, save, to_docx, upsert)
 import agents
 from prompts import TASK_MODES_BY_MODE
@@ -21,7 +21,8 @@ header[data-testid="stHeader"] [data-testid="stAppDeployButton"] {color: #FFFFFF
 
 st.markdown(APP_CSS, unsafe_allow_html=True)
 
-STAGE_LABELS = {"import": "Loading ChromaDB", "connect": "Connecting to storage", "collection": "Opening a collection",
+STAGE_LABELS = {"import": "Loading the Qdrant client", "connect": "Connecting to Qdrant Cloud",
+                "collection": "Opening the collection", "index": "Checking payload indexes",
                 "query": "Reading saved memory", "write": "Saving to memory", "health": "Startup check"}
 
 CASE_LABELS = {
@@ -57,61 +58,61 @@ CALC_UI = {
 
 FAILURE_CSS = """
 <style>
-.chroma-failure {max-width: 760px; margin: 4vh auto 0; padding: 2.2rem 2.4rem; border-radius: 16px;
+.storage-failure {max-width: 760px; margin: 4vh auto 0; padding: 2.2rem 2.4rem; border-radius: 16px;
   background: #fffdf9; border: 1px solid #eadfd7; border-left: 6px solid #7A1F2B;
   box-shadow: 0 12px 34px rgba(90, 24, 35, .10); font-family: Georgia, 'Times New Roman', serif;}
-.chroma-failure .chroma-icon {font-size: 2.4rem; line-height: 1;}
-.chroma-failure h1 {color: #7A1F2B; font-size: 1.7rem; margin: .5rem 0 .2rem; font-weight: 700; letter-spacing: .2px;}
-.chroma-failure .chroma-sub {color: #5d4a4f; font-size: 1rem; margin-bottom: 1.2rem; line-height: 1.55;}
-.chroma-failure .chroma-label {font-size: .78rem; letter-spacing: .12em; text-transform: uppercase;
+.storage-failure .storage-icon {font-size: 2.4rem; line-height: 1;}
+.storage-failure h1 {color: #7A1F2B; font-size: 1.7rem; margin: .5rem 0 .2rem; font-weight: 700; letter-spacing: .2px;}
+.storage-failure .storage-sub {color: #5d4a4f; font-size: 1rem; margin-bottom: 1.2rem; line-height: 1.55;}
+.storage-failure .storage-label {font-size: .78rem; letter-spacing: .12em; text-transform: uppercase;
   color: #9a6a72; margin-bottom: .45rem; font-weight: 700;}
-.chroma-error-box {max-height: 300px; overflow-y: auto; padding: 1rem 1.15rem; border-radius: 10px;
+.storage-error-box {max-height: 300px; overflow-y: auto; padding: 1rem 1.15rem; border-radius: 10px;
   background: linear-gradient(180deg, #fbf3f1 0%, #f7ebe8 100%); border: 1px solid #e6c9c4;
   color: #7A1F2B; font-family: 'Segoe UI', Tahoma, sans-serif; font-size: .95rem; line-height: 1.55;
   white-space: pre-wrap; word-break: break-word; scrollbar-width: thin; scrollbar-color: #c99299 #f7ebe8;}
-.chroma-error-box::-webkit-scrollbar {width: 9px;}
-.chroma-error-box::-webkit-scrollbar-track {background: #f7ebe8; border-radius: 8px;}
-.chroma-error-box::-webkit-scrollbar-thumb {background: #c99299; border-radius: 8px;}
-.chroma-error-box::-webkit-scrollbar-thumb:hover {background: #7A1F2B;}
-.chroma-hints {margin: 1.05rem 0 .2rem; padding-left: 1.1rem; color: #5d4a4f; font-size: .92rem; line-height: 1.6;}
-.chroma-hints li {margin-bottom: .25rem;}
+.storage-error-box::-webkit-scrollbar {width: 9px;}
+.storage-error-box::-webkit-scrollbar-track {background: #f7ebe8; border-radius: 8px;}
+.storage-error-box::-webkit-scrollbar-thumb {background: #c99299; border-radius: 8px;}
+.storage-error-box::-webkit-scrollbar-thumb:hover {background: #7A1F2B;}
+.storage-hints {margin: 1.05rem 0 .2rem; padding-left: 1.1rem; color: #5d4a4f; font-size: .92rem; line-height: 1.6;}
+.storage-hints li {margin-bottom: .25rem;}
 </style>
 """
 
-def chroma_failure_page(err):
+def storage_failure_page(err):
     stage = STAGE_LABELS.get(getattr(err, "stage", ""), "Running storage")
     detail = getattr(err, "detail", None) or str(err)
     message = f"{stage}\n{detail}"
     st.markdown(FAILURE_CSS, unsafe_allow_html=True)
     st.markdown(f"""
-        <div class="chroma-failure">
-          <div class="chroma-icon">⚠️</div>
+        <div class="storage-failure">
+          <div class="storage-icon">⚠️</div>
           <h1>Memory storage is unavailable</h1>
-          <p class="chroma-sub">ChromaDB powers Persona studio, the news library and saved advice.
+          <p class="storage-sub">Qdrant Cloud powers Persona studio, the news library and saved advice.
           The document tools can wait while storage is fixed.</p>
-          <div class="chroma-label">Error message</div>
-          <div class="chroma-error-box" role="alert" tabindex="0">{html.escape(message)}</div>
-          <ul class="chroma-hints">
-            <li>Local run: check that the <code>chroma_db</code> folder is writable and the disk has space.</li>
-            <li>Streamlit Community Cloud: check <code>CHROMA_API_KEY</code>, <code>CHROMA_TENANT</code> and
-            <code>CHROMA_DATABASE</code> in Secrets.</li>
-            <li>First run: ChromaDB downloads its embedding model, so network or memory limits can cause this.</li>
+          <div class="storage-label">Error message</div>
+          <div class="storage-error-box" role="alert" tabindex="0">{html.escape(message)}</div>
+          <ul class="storage-hints">
+            <li>Check <code>QDRANT_CLUSTER_EP</code> (or <code>QDRANT_ENDPOINT</code>) and <code>QDRANT_API_KEY</code>
+            in <code>.env</code> or in the app's Secrets.</li>
+            <li>Collection mismatch: run <code>python qdrant_store.py --recreate</code> while the collection is empty.</li>
+            <li>Embedding or network failures appear here too; embeddings are computed by Qdrant Cloud Inference.</li>
           </ul>
         </div>
         """, unsafe_allow_html=True)
     _, retry_col, _ = st.columns([1, 1, 1])
     with retry_col:
-        st.button("Retry", on_click=clear_cache, key="chroma-retry", use_container_width=True)
+        st.button("Retry", on_click=clear_cache, key="storage-retry", use_container_width=True)
     with st.expander("Technical details"):
         st.code(f"stage: {getattr(err, 'stage', 'unknown')}\ndetail: {detail}", language="text")
 
-def chroma_guard(page_fn):
+def storage_guard(page_fn):
     @functools.wraps(page_fn)
     def wrapper(*args, **kwargs):
         try:
             return page_fn(*args, **kwargs)
-        except ChromaUnavailable as err:
-            chroma_failure_page(err)
+        except StorageUnavailable as err:
+            storage_failure_page(err)
     return wrapper
 
 def personas():
@@ -126,7 +127,7 @@ with st.sidebar:
     legal_mode = st.selectbox("Legal mode", ["Non-RERA", "RERA"])
     model = st.selectbox("Model", ["deepseek-v4-pro", "deepseek-flash"])
 
-@chroma_guard
+@storage_guard
 def consult():
     st.title("Consult")
     st.caption("AI-generated guidance, not legal advice. Verify before you act or file.")
@@ -146,7 +147,7 @@ def consult():
     use_news = st.checkbox("Use saved news decisions", True)
     use_past = st.checkbox("Use earlier advice on this matter", False)
     history = st.session_state.setdefault("history", {}).setdefault(matter, [])
-    st.caption("ChromaDB is only read or written when you click these buttons.")
+    st.caption("Qdrant is only read or written when you click these buttons.")
     mem_a, mem_b = st.columns(2)
     retrieve = mem_a.button("Retrieve From DB", key="consult-retrieve", use_container_width=True)
     persist = mem_b.button("Persist", key="consult-persist", use_container_width=True)
@@ -171,7 +172,7 @@ def consult():
             save("advice", last["answer"], {**meta, "kind": "advice"})
             save("advice", f"Question: {last['question']}\nFacts: {last['facts']}\nNews used: {last['news']}",
                  {**meta, "kind": "context"})
-            st.success(f"Saved the last answer for {last['matter']} to ChromaDB.")
+            st.success(f"Saved the last answer for {last['matter']} to Qdrant Cloud.")
     q = st.chat_input("Ask about the uploaded documents")
     for who, text in history:
         st.chat_message(who).markdown(text)
@@ -196,7 +197,7 @@ def consult():
             answers, notes = agents.consult(q, context, doc, task_modes[task], people, model, status.write,
                                             legal_mode=legal_mode)
             status.update(label="Done", state="complete", expanded=False)
-    except ChromaUnavailable:
+    except StorageUnavailable:
         raise
     except Exception as e:
         st.error(f"The agents could not finish: {e}"); return
@@ -208,7 +209,7 @@ def consult():
     st.session_state["last_consult"] = {"matter": matter, "question": q, "answer": answer,
                                         "facts": facts, "news": news, "mode": legal_mode}
 
-@chroma_guard
+@storage_guard
 def persona_page():
     st.title("Persona studio")
     st.write("Upload one lawyer's case files. The app profiles their reasoning; the model itself is not retrained.")
@@ -216,7 +217,7 @@ def persona_page():
     if st.button("Retrieve From DB", key="persona-retrieve"):
         saved = personas()
         st.session_state["personas_cache"] = saved
-        st.info(f"Retrieved {len(saved)} personas from ChromaDB.")
+        st.info(f"Retrieved {len(saved)} personas from Qdrant Cloud.")
     name = st.text_input("Persona name")
     files = st.file_uploader("Case files", type=["pdf", "docx", "txt"], accept_multiple_files=True, key="cases")
     if st.button("Analyse case files") and name and files:
@@ -226,7 +227,7 @@ def persona_page():
         with st.spinner(f"{len(texts) * 3} analyst agents are working in parallel..."):
             try:
                 st.session_state.draft = (name, agents.build_persona(name, texts, model, legal_mode=legal_mode), texts)
-            except ChromaUnavailable:
+            except StorageUnavailable:
                 raise
             except Exception as e:
                 st.error(f"Persona analysis failed: {e}")
@@ -251,7 +252,7 @@ def persona_page():
                 st.session_state.get("personas_cache", {}).pop(who, None)
                 st.rerun()
 
-@chroma_guard
+@storage_guard
 def news_page():
     st.title("News and judicial outcomes")
     topic = st.text_input("Topic (no personal names or account details)", NEWS_TOPICS[legal_mode])
@@ -261,7 +262,7 @@ def news_page():
         with st.spinner("Searching and extracting decisions..."):
             try:
                 count, items, brief = agents.research_news(topic, model, legal_mode=legal_mode)
-            except ChromaUnavailable:
+            except StorageUnavailable:
                 raise
             except Exception as e:
                 st.error(f"News fetch failed: {e}"); return
@@ -281,7 +282,7 @@ def news_page():
                 save("news", json.dumps(i, ensure_ascii=False),
                      {"url": i["url"], "topic": pending["topic"], "fetched": str(date.today()),
                       "mode": pending.get("mode", legal_mode)}, 3000)
-            st.success(f"Saved {len(pending['items'])} decisions to ChromaDB.")
+            st.success(f"Saved {len(pending['items'])} decisions to Qdrant Cloud.")
 
 def calculator():
     cfg = CALC_UI[legal_mode]

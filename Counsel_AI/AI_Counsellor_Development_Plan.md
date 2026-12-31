@@ -116,7 +116,7 @@ Sidebar upload → extract text (keep page numbers) → mask identifiers
 | Interface | Streamlit (`st.sidebar`, `st.file_uploader`, `st.chat_input`) |
 | Model | `deepseek-v4-pro` for analysis, `deepseek-flash` for summaries and fact extraction |
 | Extraction | `pypdf`, `python-docx`; OCR tool in version 2 |
-| Retrieval | Full text for short documents; embeddings with a local index (Chroma or FAISS) for long ones and the legal library |
+| Retrieval | Full text for short documents; hybrid dense + BM25 search in Qdrant Cloud for long ones and the legal library |
 | Storage | Session only in version 1; an external encrypted store if saved matters are added |
 | Hosting | Streamlit Community Cloud, private app, key in Secrets |
 
@@ -173,8 +173,8 @@ See section 12 for what is built today.
 
 ## 11. News, memory and personas
 
-- Tavily news search; DeepSeek extracts reported decisions into ChromaDB for retrieval. Press reports are leads to check against the judgment, not precedent.
-- Advice and context saved in ChromaDB by matter (Chroma Cloud on Community Cloud).
+- Tavily news search; DeepSeek extracts reported decisions into Qdrant Cloud for retrieval. Press reports are leads to check against the judgment, not precedent.
+- Advice and context saved in Qdrant Cloud by matter.
 - Persona studio: profile a lawyer's reasoning from case files, save it, and apply one or more personas to uploaded documents. The model is not retrained.
 - Next: fetch official judgment texts, score persona answers against held-out case files, add OCR.
 
@@ -188,12 +188,15 @@ This section describes the code as it is. Sections 1 to 11 are the plan and incl
 |---|---|
 | `app.py` | Sidebar, four pages, consultation flow |
 | `agents.py` | CrewAI agents and parallel flows |
-| `core.py` | ChromaDB, masking, file reading, Word export |
+| `core.py` | Masking, file reading, Word export; storage calls passed to `qdrant_store` |
+| `qdrant_store.py` | Qdrant Cloud connection, collection and payload index setup, hybrid dense + BM25 search |
 | `prompts.py` | Legal rules, four task modes, persona and news prompts |
 | `calc.py` | Simple interest per instalment, with a self-test |
-| `requirements.txt` | streamlit, openai, pypdf, python-docx, pandas, python-dotenv, crewai, chromadb, tavily-python, pysqlite3-binary (Linux) |
-| `.env.example` | DeepSeek, Tavily and optional Chroma Cloud keys |
-| `.gitignore` | Excludes `.env`, secrets, cache and `chroma_db/` |
+| `tests/test_qdrant_connection.py` | Offline connection/setup/search tests; live read-only and round-trip checks |
+| `quadrant_settings.txt` | The Qdrant collection settings and payload indexes in use |
+| `requirements.txt` | streamlit, openai, pypdf, python-docx, pandas, python-dotenv, crewai, qdrant-client, tavily-python |
+| `.env.example` | DeepSeek, Tavily and Qdrant Cloud keys |
+| `.gitignore` | Excludes `.env`, secrets and cache |
 | `.streamlit/config.toml` | Maroon accent, serif font |
 | `README.md` | Setup, deployment and storage notes |
 
@@ -210,7 +213,7 @@ This section describes the code as it is. Sections 1 to 11 are the plan and incl
 - Select one or more personas; each gives a separate, labelled analysis.
 - PDF page markers, a note for pages with no text, and a parallel reading of long documents.
 - Uses the latest interest calculation.
-- Saves advice and context to ChromaDB; downloads the last answer as Word.
+- Saves advice and context to Qdrant Cloud; downloads the last answer as Word.
 
 ### Persona studio
 
@@ -229,7 +232,7 @@ This section describes the code as it is. Sections 1 to 11 are the plan and incl
 
 ### Storage and safeguards
 
-- ChromaDB collections: `advice`, `news`, `personas`, `cases`. Local by default, Chroma Cloud if configured.
+- Storage: one Qdrant Cloud collection, `legal_council_decision_repo`, with dense `sentence-transformers/all-MiniLM-L6-v2` (384-d) and sparse `Qdrant/bm25` vectors from Qdrant Cloud Inference, fused with RRF. The logical stores `advice`, `news`, `personas` and `cases` are separated by the payload field `store`; `store`, `kind`, `matter`, `persona`, `mode`, `url` and `date` carry keyword payload indexes because strict mode is on.
 - PAN, Aadhaar, card, account and phone numbers and emails are masked in text sent to DeepSeek and in chunked storage. Links are left intact. Names and addresses are not masked, and saved persona profiles are not masked before storage.
 - Prompt rules: no invented citations, news is not precedent, personas are simulations, outcomes are never guaranteed.
 
@@ -252,4 +255,4 @@ OCR, legal text library, official judgment retrieval, banking statement import a
 
 ### Testing so far
 
-CrewAI consultation with two personas against a fake DeepSeek server (agents ran in parallel), and the app's consult page. Not tested: live DeepSeek or Tavily, persona studio, news page, Chroma Cloud, deployment.
+CrewAI consultation with two personas against a fake DeepSeek server (agents ran in parallel), and the app's consult page. Qdrant Cloud connection, collection settings, hybrid search and a save/find/delete round-trip are tested against the live cluster on a temporary collection. Not tested: live DeepSeek or Tavily, persona studio, news page, deployment.

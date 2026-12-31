@@ -5,7 +5,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import core
+import core, qdrant_store
 from streamlit.testing.v1 import AppTest
 
 
@@ -13,9 +13,9 @@ class FailurePageTests(unittest.TestCase):
     def _app(self):
         return AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
 
-    def test_startup_does_not_touch_chromadb(self):
+    def test_startup_does_not_connect_to_qdrant(self):
         with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}), \
-                mock.patch.object(core, "db", side_effect=AssertionError("ChromaDB must not load at startup")):
+                mock.patch.object(qdrant_store, "client", side_effect=AssertionError("Qdrant must not connect at startup")):
             at = self._app()
             at.run()
         self.assertEqual(len(at.exception), 0)
@@ -23,9 +23,9 @@ class FailurePageTests(unittest.TestCase):
         self.assertNotIn("Memory storage is unavailable", html)
         self.assertTrue(any(t.value == "Consult" for t in at.title))
 
-    def test_persist_without_answer_does_not_touch_chromadb(self):
+    def test_persist_without_answer_does_not_connect_to_qdrant(self):
         with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}), \
-                mock.patch.object(core, "db", side_effect=AssertionError("ChromaDB must not load")):
+                mock.patch.object(qdrant_store, "client", side_effect=AssertionError("Qdrant must not connect at startup")):
             at = self._app()
             at.run()
             next(b for b in at.button if b.label == "Persist").click().run()
@@ -33,7 +33,7 @@ class FailurePageTests(unittest.TestCase):
         self.assertTrue(any("nothing to persist" in i.value for i in at.info))
 
     def test_retrieve_failure_shows_failure_page(self):
-        error = core.ChromaUnavailable("query", "collection 'personas': connection lost")
+        error = core.StorageUnavailable("query", "collection 'personas': connection lost")
         with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}), \
                 mock.patch.object(core, "all_docs", side_effect=error):
             at = self._app()
@@ -42,7 +42,7 @@ class FailurePageTests(unittest.TestCase):
         self.assertEqual(len(at.exception), 0)
         html = "\n".join(m.value for m in at.markdown)
         self.assertIn("Memory storage is unavailable", html)
-        self.assertIn("chroma-error-box", html)
+        self.assertIn("storage-error-box", html)
         self.assertIn("connection lost", html)
         self.assertIn("Retry", [b.label for b in at.button])
 

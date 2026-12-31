@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
-from core import redact  # first: core patches SQLite before CrewAI loads Chroma
+from core import redact  # first: core loads .env before CrewAI reads its variables
 from crewai import LLM, Agent, Crew, Task
 from tavily import TavilyClient
 from prompts import DIGEST, NEWS, PROFILE, SYSTEM_BY_MODE

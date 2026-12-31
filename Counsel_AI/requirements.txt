@@ -7,6 +7,5 @@ pandas>=2.2.3,<2.3
 numpy>=2.0,<3
 pyarrow>=27,<28
 python-dotenv>=1.2.2,<2
-chromadb>=1.5.9,<2
+qdrant-client>=1.14.3,<2
 tavily-python>=0.7,<1
-pysqlite3-binary; sys_platform == "linux"

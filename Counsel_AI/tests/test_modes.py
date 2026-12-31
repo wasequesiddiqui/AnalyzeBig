@@ -5,7 +5,7 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import agents, core, prompts
+import agents, core, prompts, qdrant_store
 from streamlit.testing.v1 import AppTest
 
 
@@ -92,7 +92,7 @@ class ModeAgentTests(unittest.TestCase):
 class ModeSidebarTests(unittest.TestCase):
     def test_sidebar_defaults_to_non_rera_and_can_switch(self):
         with mock.patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}), \
-                mock.patch.object(core, "db", side_effect=AssertionError("ChromaDB must not load at startup")):
+                mock.patch.object(qdrant_store, "client", side_effect=AssertionError("Qdrant must not connect at startup")):
             at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=60)
             at.run()
             self.assertEqual(len(at.exception), 0)
